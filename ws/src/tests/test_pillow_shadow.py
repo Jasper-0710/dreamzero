@@ -1,6 +1,7 @@
 """No CUDA, sockets, ROS drivers or real checkpoint required."""
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -20,6 +21,19 @@ def fixture():
 
 
 class Shadow(unittest.TestCase):
+    def test_explicit_gpu_selection(self):
+        with patch.dict(os.environ, {'CUDA_VISIBLE_DEVICES': '1,2,3,4,5,6'}, clear=True):
+            serve.select_gpu(None)
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], '1,2,3,4,5,6')
+            serve.select_gpu(1)
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], '1')
+            self.assertEqual(os.environ['CUDA_DEVICE_ORDER'], 'PCI_BUS_ID')
+            self.assertEqual(serve.single_gpu_mask(), '1')
+            for invalid in (0, -1, 7):
+                with self.assertRaises(ValueError):
+                    serve.select_gpu(invalid)
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], '1')
+
     def test_wire_and_model(self):
         q, views = fixture()
         payload = wire.pack(q, views)

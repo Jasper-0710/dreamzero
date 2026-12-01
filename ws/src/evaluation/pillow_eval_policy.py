@@ -50,7 +50,7 @@ def weights_at(root):
     return [root / name for name in files], keys
 
 
-def recipe(ckpt, train, data, base_override=None):
+def recipe(ckpt, train, data, base_override=None, *, wan_override=None, tokenizer_override=None):
     import yaml
     cfg = yaml.safe_load((ckpt/'experiment_cfg/conf.yaml').read_text())
     if (cfg['model']['_target_'] != 'groot.vla.model.dreamzero.base_vla.VLA' or not cfg['save_lora_only']
@@ -74,8 +74,8 @@ def recipe(ckpt, train, data, base_override=None):
     inner = model_cfg['action_head_cfg']['config']
     if not (inner['defer_lora_injection'] and inner['skip_component_loading'] and inner['train_architecture'] == 'lora'):
         raise ValueError('Expected deferred LoRA injection and AgiBot initialization')
-    wan = Path(os.environ.get('WAN_CKPT_DIR') or cfg['dit_version']).resolve(strict=True)
-    tok = Path(os.environ.get('TOKENIZER_DIR') or cfg['tokenizer_path']).resolve(strict=True)
+    wan = Path(wan_override or os.environ.get('WAN_CKPT_DIR') or cfg['dit_version']).expanduser().resolve(strict=True)
+    tok = Path(tokenizer_override or os.environ.get('TOKENIZER_DIR') or cfg['tokenizer_path']).expanduser().resolve(strict=True)
     check_weights(base, wan, tok)
     for group, key, name in zip(('text_encoder_cfg','image_encoder_cfg','vae_cfg'),
                                 ('text_encoder_pretrained_path','image_encoder_pretrained_path','vae_pretrained_path'), WAN_FILES):

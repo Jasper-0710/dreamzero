@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -91,11 +92,22 @@ def handler(run, checkpoint, *, checkpoint_run=None, weight_mode='bf16'):
     return Handler
 
 
+def select_gpu(gpu):
+    """Select an explicitly assigned physical GPU before importing torch."""
+    if gpu is None:
+        return
+    if gpu not in range(1, 7):
+        raise ValueError('GPU must be one assigned physical device in 1..6')
+    os.environ['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
+    os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--checkpoint', type=Path, default=Path('checkpoints/flip_pillow_lora_01/checkpoint-1600'))
     p.add_argument('--train-data', type=Path, default=Path('data/flip_the_pillow_dz_train'), help='只读 meta/，不需要视频')
     p.add_argument('--base', type=Path, help='DreamZero-AgiBot 基座，不是 DROID 或 LoRA')
+    p.add_argument('--gpu', type=int, choices=range(1, 7), help='选择已分配的物理 GPU 1–6；不传则沿用当前单卡掩码')
     p.add_argument('--port', type=int, default=8766, help='0 由系统分配一个空闲回环端口')
     p.add_argument('--weight-mode', choices=('bf16', 'int8-weight-only'), default='bf16',
                    help='DiT 和 T5 Transformer Linear 可选 INT8 权重存储，使用 BF16 计算')
@@ -109,6 +121,7 @@ def main():
     if a.check_only:
         print('部署预检通过：训练统计、布局和权重文件头已核对；未加载 GPU、未启动服务。')
         return
+    select_gpu(a.gpu)
     single_gpu_mask()
     import torch
     with independent_policy(ckpt, r, 1140, int8_weights=a.weight_mode == 'int8-weight-only') as (_, predict):

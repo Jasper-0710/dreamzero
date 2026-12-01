@@ -1,5 +1,13 @@
 # Mobile ALOHA：用翻枕头 checkpoint 做只读推理
 
+**推荐的机器人直连入口现已放在独立项目 `aloha_vla_server` 中**：
+`./serve_dreamzero.sh --dreamzero-root ... --checkpoint ... --train-data ... --gpu 1 --host 0.0.0.0 --port 8001`。
+ACT 仍使用原 `serve.sh` / 8000，模型加载器和 Python 环境分开。机器人沿用 `aloha_vla_client --endpoint http://服务器IP:8001`。
+
+服务器同步、启动和机器人请求命令见 [实机部署流程](DEPLOYMENT_REAL_ROBOT.md)。详细参数/协议测试见独立服务项目的 `DREAMZERO.md`。
+
+**下文保留旧 `serve_pillow.py` / 8766 的回环 shadow/benchmark 流程**，不与新HTTP入口混用。
+
 本服务回答“现在这组观测下，模型会发出什么动作”。沿用留出评估的 `recipe`、LoRA 恢复、相机变换和 `unapply()`；一次请求只用当前时刻，每次清除历史缓存、使用相同种子，**不是跨请求自回归控制器**。可以遥操作采样对照，但本客户端不创建电机发布者、不调用驱动服务、不改变扭矩、不控制底盘。无需 W&B、重新训练或把权重搬上机器人。
 
 ## 1. GPU 服务器
@@ -15,11 +23,9 @@ rsync -av --exclude='__pycache__/' ws/src/inference/ \
 
 ```bash
 cd /data1/wp_ws/dreamzero-git
-export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1  # 在已分配的 1–6 中选一张空闲卡
-unset LOAD_TRT_ENGINE
 CKPT=checkpoints/flip_pillow_lora_01/checkpoint-1600
 python ws/src/inference/serve_pillow.py --checkpoint "$CKPT" --check-only
-python ws/src/inference/serve_pillow.py --checkpoint "$CKPT"
+python ws/src/inference/serve_pillow.py --checkpoint "$CKPT" --gpu 1
 ```
 
 等出现 `READY: checkpoint-1600 ... / 127.0.0.1:8766 / shadow only`。预检查元数据/权重文件头，不分配 GPU，不检验显存够不够。服务只绑定服务器回环，预期单客户端；不是对外的生产 API。无需 `torchrun`。端口冲突可在服务端、隧道、客户端一起换端口。
